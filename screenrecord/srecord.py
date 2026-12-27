@@ -4,6 +4,7 @@ from PIL import ImageGrab
 import argparse
 import numpy as np
 
+from contextlib import contextmanager, nullcontext
 from threading import Timer
 import sys
 
@@ -226,7 +227,51 @@ def create_parser():
         action="store_true",
         help="Save frames used for creating the gif/mp4",
     )
+    parser.add_argument(
+        "--interactive",
+        action="store_true",
+        help="Press P in the recording terminal to pause or resume",
+    )
     return parser
+
+
+@contextmanager
+def _pause_key():
+    """Poll only the recording terminal, without installing a global hotkey."""
+    if not sys.stdin or not sys.stdin.isatty():
+        raise ValueError("--interactive requires a terminal")
+
+    if sys.platform == "win32":
+        import msvcrt
+
+        def pressed():
+            if not msvcrt.kbhit():
+                return False
+            key = msvcrt.getwch()
+            if key in ("\x00", "\xe0"):
+                msvcrt.getwch()  # consume the scan code of a special key
+                return False
+            return key.lower() == "p"
+
+        yield pressed
+    else:
+        import os
+        import select
+        import termios
+        import tty
+
+        fd = sys.stdin.fileno()
+        original = termios.tcgetattr(fd)
+
+        def pressed():
+            ready, _, _ = select.select([fd], [], [], 0)
+            return bool(ready) and os.read(fd, 1).lower() == b"p"
+
+        try:
+            tty.setcbreak(fd)
+            yield pressed
+        finally:
+            termios.tcsetattr(fd, termios.TCSADRAIN, original)
 
 
 def record(
@@ -238,6 +283,7 @@ def record(
     save=False,
     fps=10,
     loop=5,
+    interactive=False,
 ):
     area_pix = area
     if area:
@@ -253,17 +299,26 @@ def record(
     img = []
     time.sleep(initdelay)
     print("Started..\a")
-    t0 = time.time()
-    while True:
-        t1 = time.time()
-        still = ImageGrab.grab()
-        if area:
-            still = still.crop(area_pix)
-        img.append(still)
-        t2 = time.time()
-        time.sleep(abs(delay - (t2 - t1)))
-        if t2 - t0 > duration:
-            break
+    with _pause_key() if interactive else nullcontext() as pressed:
+        if interactive:
+            print("Press P in this terminal to pause or resume.")
+        end = time.monotonic() + duration
+        while not img or time.monotonic() < end:
+            if pressed and pressed():
+                paused_at = time.monotonic()
+                print("Paused. Press P to resume.")
+                while not pressed():
+                    time.sleep(0.05)
+                end += time.monotonic() - paused_at
+                print("Resumed.")
+
+            start = time.monotonic()
+            still = ImageGrab.grab()
+            if area:
+                still = still.crop(area_pix)
+            img.append(still)
+            now = time.monotonic()
+            time.sleep(max(0, min(start + delay, end) - now))
     print("Ended..\a\a")
     imageio.mimsave(outfilename, img, fps=fps, loop=loop)
 
@@ -291,6 +346,7 @@ def main_active(args):
         save=args.save,
         fps=args.fps,
         loop=args.loop,
+        interactive=args.interactive,
     )
 
 
@@ -315,6 +371,7 @@ def mainrun(args):
             duration=args.duration,
             delay=args.delay,
             area=area,
+            interactive=args.interactive,
         )
 
 

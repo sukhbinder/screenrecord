@@ -43,6 +43,15 @@ Examples:
 
 ![demo usage of screenrecord](https://raw.githubusercontent.com/sukhbinder/screenrecord/main/usage.gif)
 
+### Pause and resume
+
+Run `record demo.gif --interactive` and press **P** in the recording terminal
+to pause. Press **P** again to resume the same recording. Paused time does
+not count towards `--duration` and no frames are captured while paused.
+
+The terminal must have focus to receive the key. Without `--interactive`,
+the recorder does not read keyboard input.
+
 ## Development
 
 To contribute to this tool, first checkout the code. Then create a new virtual environment:
