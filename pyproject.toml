@@ -13,7 +13,7 @@ dependencies = [
     "imageio",
     "pillow",
     "imageio-ffmpeg",
-    "Quartz ; sys_platform != 'win32'",
+    "pyobjc-framework-Quartz ; sys_platform != 'win32'",
 ]
 
 [project.urls]
